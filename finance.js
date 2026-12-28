@@ -10,5 +10,17 @@ export async function readWallet(db) {
   const {data,error}=await db.rpc('daka_wallet_balance',{p_space_id:nest.space_id,p_user_id:auth.user.id});
   if(error) throw error;
   if((typeof data!=='number'&&typeof data!=='string')||String(data).trim()===''||!Number.isFinite(Number(data))) throw Error('Saldo no disponible');
-  return {slot:nest.slot,balance:Number(data),userId:auth.user.id};
+  return {slot:nest.slot,balance:Number(data),userId:auth.user.id,spaceId:nest.space_id};
+}
+
+export async function createIncome(db, wallet, requestId, values) {
+ const {data:auth,error:ae}=await db.auth.getUser();
+ if(ae) throw ae;
+ if(auth?.user?.id!==wallet.userId) throw Error('La sesión cambió');
+ const {data,error}=await db.rpc('daka_create_personal_entry_v2',{
+ p_space_id:wallet.spaceId,p_request_id:requestId,p_kind:'income',
+ p_title:values.title,p_amount:values.amount,p_category:values.category,p_day:values.day});
+ if(error) throw error;
+ if(typeof data!=='string'||!data) throw Error('Confirmación no disponible');
+ return data;
 }
