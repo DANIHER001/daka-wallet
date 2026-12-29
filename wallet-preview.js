@@ -1,8 +1,13 @@
-import {readWallet,createIncome} from './finance.js?v=1343';
+import {readWallet,createEntry} from './finance.js?v=1352';
 const $=id=>document.getElementById(id);
 let db,version=0,session=null,wallet=null,busy=false,pending=null;
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
-function formControls(){ $('income').hidden=!wallet||wallet.userId!==session?.user.id; $('fields').disabled=busy||!!pending; $('save').disabled=busy; $('save').textContent=pending?'Reintentar mismo ingreso':'Guardar ingreso'; $('logout').disabled=busy||!!pending; }
+const ids=(kind)=>kind==='income'?{form:'income',fields:'fields',save:'save',title:'description',amount:'amount',category:'category',day:'day',status:'income-status',label:'ingreso'}:{form:'expense',fields:'expense-fields',save:'expense-save',title:'expense-description',amount:'expense-amount',category:'expense-category',day:'expense-day',status:'expense-status',label:'gasto'};
+const kinds=['income','expense'];
+const key=(kind,user)=>'daka-'+kind+'-pending-'+user;
+function formControls(){for(const kind of kinds){const i=ids(kind);const own=pending?.kind===kind;$(i.form).hidden=!wallet||wallet.userId!==session?.user.id;$(i.fields).disabled=busy||!!pending;$(i.save).disabled=busy|| (!!pending&&!own);$(i.save).textContent=own?'Reintentar mismo '+i.label:'Guardar '+i.label;} $('logout').disabled=busy||!!pending; $('refresh').disabled=busy;}
+function resetForm(kind){const i=ids(kind);$(i.form).reset();$(i.day).value=today();}
+function restorePending(result){for(const kind of kinds){const raw=localStorage.getItem(key(kind,result.userId));if(!raw)continue;const item=JSON.parse(raw);if(item.userId!==result.userId||item.spaceId!==result.spaceId)continue;pending={...item,kind};const i=ids(kind);$(i.title).value=item.values.title;$(i.amount).value=item.values.amount;$(i.category).value=item.values.category;$(i.day).value=item.values.day;$(i.status).textContent='Hay un movimiento sin confirmar. Reintenta la misma operación.';break;}}
 const clear=()=>{wallet=null;formControls();$('balance').textContent='—';$('hello').textContent='Nuestro nido';};
 function controls(){ $('login').hidden=!!session;$('refresh').hidden=!session;$('logout').hidden=!session; }
 async function refresh(){
@@ -11,7 +16,7 @@ async function refresh(){
  $('status').textContent='Consultando saldo…';$('refresh').disabled=true;
  try{const result=await readWallet(db);if(ticket!==version||result.userId!==session?.user.id)return;
  wallet=result;
- if(!busy&&!pending){try{const saved=localStorage.getItem('daka-income-pending-'+result.userId);if(saved){const item=JSON.parse(saved);if(item.userId===result.userId&&item.spaceId===result.spaceId){pending=item;$('description').value=item.values.title;$('amount').value=item.values.amount;$('category').value=item.values.category;$('day').value=item.values.day;$('income-status').textContent='Hay un ingreso sin confirmar. Reintenta la misma operación.';}}}catch{}}
+ if(!busy&&!pending)restorePending(result);
  formControls();
  $('hello').textContent=result.slot===1?'Hola, Dani 🐼':'Hola, Karo 🐻';
  $('balance').textContent=new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:2}).format(result.balance);
@@ -25,24 +30,24 @@ async function init(){
  $('login').onclick=async()=>{try{const {error}=await db.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});if(error)throw error;}catch{$('status').textContent='No se pudo iniciar sesión.';}};
  $('logout').onclick=async()=>{++version;clear();try{const {error}=await db.auth.signOut({scope:'local'});if(error)throw error;session=null;await refresh();}catch{$('status').textContent='No se pudo cerrar sesión. Intenta nuevamente.';}};
  $('refresh').onclick=()=>{if(!busy)refresh();};
- $('day').value=today();
- $('income').onsubmit=async e=>{
- e.preventDefault(); if(busy||!wallet||wallet.userId!==session?.user.id)return;
+ for(const kind of kinds){const i=ids(kind);resetForm(kind);$(i.form).onsubmit=async e=>{
+ e.preventDefault();if(busy||!wallet||wallet.userId!==session?.user.id)return;
  const current=wallet;
  if(!pending){
- const values={title:$('description').value.trim(),amount:Number($('amount').value),category:$('category').value,day:$('day').value};
- if(!values.title||!Number.isFinite(values.amount)||values.amount<=0||!values.day){$('income-status').textContent='Revisa los datos del ingreso.';return;}
- if(!confirm('¿Registrar este ingreso REAL por $ '+values.amount.toLocaleString('es-CO')+' COP?'))return;
- pending={id:crypto.randomUUID(),values,userId:current.userId,spaceId:current.spaceId};
- try{localStorage.setItem('daka-income-pending-'+current.userId,JSON.stringify(pending));}catch{pending=null;$('income-status').textContent='No se pudo guardar la referencia de seguridad. No se envió el ingreso.';return;}
+ const values={title:$(i.title).value.trim(),amount:Number($(i.amount).value),category:$(i.category).value,day:$(i.day).value};
+ if(!values.title||!Number.isFinite(values.amount)||values.amount<=0||!values.day){$(i.status).textContent='Revisa los datos del '+i.label+'.';return;}
+ if(kind==='expense'&&values.amount>current.balance){$(i.status).textContent='Saldo personal insuficiente. Actualiza el saldo si es necesario.';return;}
+ if(!confirm('¿Registrar este '+i.label+' REAL por $ '+values.amount.toLocaleString('es-CO')+' COP?'))return;
+ pending={id:crypto.randomUUID(),kind,values,userId:current.userId,spaceId:current.spaceId};
+ try{localStorage.setItem(key(kind,current.userId),JSON.stringify(pending));}catch{pending=null;$(i.status).textContent='No se pudo guardar la referencia de seguridad. No se envió el movimiento.';return;}
  }
- if(pending.userId!==current.userId||pending.spaceId!==current.spaceId)return;
- busy=true;formControls();$('income-status').textContent='Guardando ingreso…';
- try{await createIncome(db,current,pending.id,pending.values);localStorage.removeItem('daka-income-pending-'+current.userId);pending=null;if(session?.user.id===current.userId){$('income').reset();$('day').value=today();$('income-status').textContent='Ingreso guardado correctamente.';await refresh();}}
- catch{if(session?.user.id===current.userId)$('income-status').textContent='No se pudo confirmar el ingreso. Reintenta la misma operación; no crees otra.';}
+ if(pending.kind!==kind||pending.userId!==current.userId||pending.spaceId!==current.spaceId)return;
+ const operation=pending;busy=true;formControls();$(i.status).textContent='Guardando '+i.label+'…';
+ try{await createEntry(db,current,operation.id,operation.values,kind);localStorage.removeItem(key(kind,current.userId));if(pending===operation)pending=null;if(session?.user.id===current.userId){resetForm(kind);$(i.status).textContent=kind==='income'?'Ingreso guardado correctamente.':'Gasto guardado correctamente.';await refresh();}}
+ catch(err){if(session?.user.id===current.userId){if(err?.code==='P0001'&&/saldo personal insuficiente/i.test(err.message||'')){try{localStorage.removeItem(key(kind,current.userId));if(pending===operation)pending=null;$(i.status).textContent='Operación rechazada: saldo personal insuficiente.';await refresh();}catch{$(i.status).textContent='Reintenta la misma operación.';}}else $(i.status).textContent='No se pudo confirmar el movimiento. Reintenta la misma operación; no crees otra.';}}
  finally{busy=false;formControls();}
- };
- db.auth.onAuthStateChange((event,s)=>{if(session?.user.id!==s?.user.id){pending=null;$('income').reset();$('day').value=today();$('income-status').textContent='';}session=s;++version;clear();setTimeout(refresh,0);});
+ };}
+ db.auth.onAuthStateChange((event,s)=>{if(session?.user.id!==s?.user.id){pending=null;for(const kind of kinds){resetForm(kind);$(ids(kind).status).textContent='';}}session=s;++version;clear();setTimeout(refresh,0);});
  window.addEventListener('focus',()=>{if(session&&!busy)refresh();});
 }
 init().catch(()=>{$('status').textContent='No se pudo iniciar la aplicación.';});

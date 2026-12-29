@@ -13,14 +13,18 @@ export async function readWallet(db) {
   return {slot:nest.slot,balance:Number(data),userId:auth.user.id,spaceId:nest.space_id};
 }
 
-export async function createIncome(db, wallet, requestId, values) {
+export async function createEntry(db, wallet, requestId, values, kind) {
+ if(!['income','expense'].includes(kind)) throw Error('Tipo inválido');
  const {data:auth,error:ae}=await db.auth.getUser();
  if(ae) throw ae;
  if(auth?.user?.id!==wallet.userId) throw Error('La sesión cambió');
  const {data,error}=await db.rpc('daka_create_personal_entry_v2',{
- p_space_id:wallet.spaceId,p_request_id:requestId,p_kind:'income',
+ p_space_id:wallet.spaceId,p_request_id:requestId,p_kind:kind,
  p_title:values.title,p_amount:values.amount,p_category:values.category,p_day:values.day});
  if(error) throw error;
  if(typeof data!=='string'||!data) throw Error('Confirmación no disponible');
  return data;
 }
+
+export const createIncome=(db,w,id,v)=>createEntry(db,w,id,v,'income');
+export const createExpense=(db,w,id,v)=>createEntry(db,w,id,v,'expense');
