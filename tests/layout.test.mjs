@@ -13,7 +13,7 @@ function luminance(rgb) {
   return values.reduce((sum,v,i)=>sum+v*[0.2126,0.7152,0.0722][i],0);
 }
 for (const [fg,bg] of [['#pair-save','#pair-save'],['#pair-status','section'],
-  [':root','#pair-summary'],['small','section'],['input','input']]) {
+  [':root','#pair-summary'],['small','section'],['input','input'],['input::placeholder','input']]) {
   test('contraste CSS de '+fg+' sobre '+bg,()=>{
     const [a,b]=[luminance(color(fg,'color')),luminance(color(bg,'background'))].sort((a,b)=>a-b);
     assert.ok((b+0.05)/(a+0.05)>=4.5);

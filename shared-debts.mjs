@@ -92,6 +92,7 @@ export function reconcile(items, transfers, wallet, other) {
     else receivable += row.remaining;
   }
   rows.sort((a,b) => b.day.localeCompare(a.day) || b.id.localeCompare(a.id));
+  rows.forEach((row,i)=>{row.position=i+1;});
   return {rows, payable, receivable, history};
 }
 

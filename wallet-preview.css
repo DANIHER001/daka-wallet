@@ -36,3 +36,11 @@ form{border-top:1px solid #385344;margin-top:22px;padding-top:16px}h2{font-size:
 #tx-status {color:#f3dcb4}
 #tx-list li {padding:15px 0;border-bottom:1px solid #405e49}
 #tx-list strong {display:block;margin-top:6px}
+
+input::placeholder{color:#b9ccbd;opacity:1}
+#tx-detail{overflow-wrap:anywhere;white-space:normal;line-height:1.5}
+#tx-expense{min-width:0;max-width:100%}
+.local-day{display:block;position:relative}
+.local-day input{margin:0}
+.local-day span{position:absolute;inset:1px 2.8rem 1px 1px;display:flex;align-items:center;padding-left:.8rem;border-radius:12px;background:#14271c;pointer-events:none}
+.local-day input:focus+span,.local-day span:empty{display:none}

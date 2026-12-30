@@ -36,3 +36,14 @@ python tests/ui_transfer.py /tmp/daka33
 Los tres guiones interceptan las rutas antes de abrir la página. No requieren cuentas ni conexión con Supabase. El último empieza después de un gasto compartido simulado. Comprueba abono, rechazo, liquidación, pérdida de respuesta, reintento y envío libre. El importe de la solicitud se representa como texto decimal. Se comprueba el saldo local en centavos antes de una intención nueva. La RPC decide el saldo efectivo y la deuda definitiva. Una respuesta incierta no se reenvía automáticamente. Cada reintento usa los seis argumentos originales, incluso si la última lectura ya muestra el gasto liquidado.
 
 Las solicitudes pendientes de transferencia se guardan por nido y emisor en el perfil local hasta su resolución. Con Web Locks se comparte el bloqueo de pestañas con el alta de gastos comunes. Esto no coordina equipos distintos. Las lecturas por páginas no son una instantánea transaccional. Comprobar en un entorno autorizado las políticas de acceso, los contratos efectivos, la concurrencia y el comportamiento de PostgREST con saldos grandes. No borrar el almacenamiento mientras exista una operación incierta.
+
+### 3.3.1 · Precisión y presentación
+
+Ejecutar con Node 24 y Playwright en Chromium aislado. Desde la raíz de 14051 ejecutar
+`node --test tests/*.test.mjs` y después cada script ui.py, ui_pair.py, ui_transfer.py y ui_precision.py
+con Python y un directorio de salida externo. Para reproducir la anomalía, desde una copia
+separada de 14050 ejecutar `python /ruta/14051/tests/ui_precision.py /tmp/control14050 14050`.
+Ese modo exige observar el fallo histórico. El simulador conserva únicamente las filas y el saldo
+ficticios en sessionStorage para la recarga. Probar coma, punto y ambos órdenes, sin miles.
+Revisar en las capturas el selector, el identificador y el saldo pendiente, las etiquetas de alcancías
+y la fecha colombiana fuera de foco. Durante la edición se usa el calendario nativo del dispositivo.

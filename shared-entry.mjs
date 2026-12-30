@@ -1,4 +1,4 @@
-import {decimal} from './shared-debts.mjs?v=14050';
+import {decimal} from './shared-debts.mjs?v=14051';
 
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const key = w => 'daka-shared-v2:' + w.userId + ':' + w.spaceId;
@@ -68,7 +68,7 @@ export async function sendShared(db,w,op,active,timeout = 25000) {
   }
 }
 
-function bogotaDay() {
+export function bogotaDay() {
   const parts = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Bogota',year:'numeric',
     month:'2-digit',day:'2-digit'}).formatToParts(new Date());
   return ['year','month','day'].map(type=>parts.find(p=>p.type===type).value).join('-');
@@ -120,7 +120,8 @@ export function sharedForm({getWallet,getDb,blocked,setBusy,refresh,sync}) {
       const a=pending.args;
       for (const name of ['title','amount','category','day','note']) field(name).value=a['p_'+name];
       field('mode').value=a.p_payer_percentage==='50.00'?'equal':'custom';
-      field('percent').value=a.p_payer_percentage;
+      field('percent').value=a.p_payer_percentage.replace('.',',');
+      field('amount').value=a.p_amount.replace('.',',');
       say(uncertain);
     } else if (previous) reset();
     preview();

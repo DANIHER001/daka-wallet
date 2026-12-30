@@ -68,7 +68,7 @@ test('flujo de alta con servidor simulado',async t=>{
     assert.ok(get('save').disabled && get('saving-create-button').disabled);
     releasePair();await first;
     assert.equal(server.calls.length,1);
-    assert.equal(server.balance,30000);
+    assert.equal(server.balance,3000000n);
     assert.equal(server.calls[0].p_payer_percentage,'50.00');
     assert.match(get('balance').textContent,/30.000/);
     assert.match(get('partner-balance').textContent,/30.000/);
@@ -97,11 +97,11 @@ test('flujo de alta con servidor simulado',async t=>{
     assert.equal(f('title').value,'');
     change('SIGNED_IN',{user:{id:'a'}});
     await wait(()=>!f('form').hidden && !f('retry').hidden);
-    assert.equal(f('percent').value,'66.67');
+    assert.equal(f('percent').value,'66,67');
     await f('retry').onclick();
     assert.deepEqual(server.calls[3],server.calls[2]);
     assert.equal(server.rows.length,2);
-    assert.equal(server.balance,20000);
+    assert.equal(server.balance,2000000n);
     assert.equal(store.size,0);
     assert.match(get('shared-totals').textContent,/Te deben\$23.333/);
     assert.equal(get('save').disabled,false);
@@ -125,4 +125,65 @@ test('flujo de alta con servidor simulado',async t=>{
     assert.equal(store.get(k),'{incorrecto');
     assert.equal(get('save').disabled,true);
   });
+});
+
+for(const [first,second] of [[',',','],['.','.'],[',','.'],['.',',']]){
+  test('centavos exactos y dos tarjetas después de actualizar '+first+' / '+second,async()=>{
+    Object.assign(server,{user:'a',balance:7000000n,rows:[],calls:[],mode:'ok'});
+    change('SIGNED_IN',{user:{id:'a'}});
+    await wait(()=>get('balance').textContent==='$70.000' && !get('refresh').disabled);
+    for(const mark of [first,second]){
+      fill('10000'+mark+'01');
+      await submit();
+    }
+    assert.equal(server.balance,4999998n);
+    assert.deepEqual(server.calls.map(a=>a.p_amount),['10000.01','10000.01']);
+    assert.equal(new Set(server.calls.map(a=>a.p_request_id)).size,2);
+    assert.deepEqual(server.rows.map(r=>r.debtor_amount),['5000.01','5000.01']);
+    function verify(){
+      assert.equal(get('balance').textContent,'$49.999,98');
+      const cards=get('shared-list').children;
+      assert.equal(cards.length,2);
+      for(const card of cards)assert.ok(card.textContent.includes('$10.000,01'));
+      assert.equal(server.calls.length,2);
+    }
+    verify();
+    get('refresh').onclick();
+    await wait(()=>!get('refresh').disabled);
+    verify();
+  });
+}
+test('saldo con residuos bloquea operaciones y no anuncia éxito',async()=>{
+  server.invalidBalance='49999.979999999996';
+  get('refresh').onclick();
+  await wait(()=>!get('refresh').disabled);
+  assert.match(get('status').textContent,/No se pudo verificar/);
+  assert.doesNotMatch(get('status').textContent,/correctamente/);
+  assert.equal(get('income').hidden,true);
+  assert.equal(f('form').hidden,true);
+  assert.equal(get('tx-box').hidden,true);
+  assert.equal(get('shared-list').children.length,0);
+});
+
+test('reinicio del controlador con las filas persistidas y sin reenvíos',async()=>{
+  delete server.invalidBalance;
+  for(const id of nodes.keys())nodes.set(id,new Element());
+  await import('../wallet-preview.js?reinicio');
+  await wait(()=>get('shared-list').children.length===2 && !get('refresh').disabled);
+  assert.equal(get('balance').textContent,'$49.999,98');
+  assert.equal(server.calls.length,2);
+});
+test('gasto personal compara centavos antes de confirmar',async()=>{
+  const seen=[];
+  const confirmBefore=globalThis.confirm;
+  globalThis.confirm=msg=>{seen.push(msg);return false;};
+  try{
+    get('expense-description').value='Control';
+    for(const value of ['49999.99','49999,981','49.999,98','49999,98','49999.98']){
+      get('expense-amount').value=value;
+      await get('expense').onsubmit({preventDefault(){}});
+    }
+    assert.equal(seen.length,2);
+    assert.ok(seen.every(s=>s.includes('$49.999,98')));
+  }finally{globalThis.confirm=confirmBefore;}
 });

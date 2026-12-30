@@ -45,7 +45,7 @@ window.supabase={createClient:()=>({
     const other=sim.user==='a'?'b':'a';
     const sets={
       members:[{user_id:other,slot:other==='a'?1:2}],entries:[],
-      daka_savings:[{id:'saving',name:'Ahorro de prueba',balance:sim.money(sim.savings),goal_amount:null}],
+      daka_savings:sim.savingRows??[{id:'saving',name:'Ahorro de prueba',balance:sim.money(sim.savings),goal_amount:null}],
       daka_transfers:sim.rows,
       daka_shared_expenses:[{id:'bill',title:'Mercado',payer_id:'a',debtor_id:'b',amount:'40000.00',
         payer_percentage:'50.00',debtor_percentage:'50.00',debtor_amount:'20000.00',space_id:'nest',day:sim.day}]

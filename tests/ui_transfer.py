@@ -50,6 +50,18 @@ with sync_playwright() as pw:
         expect(field('receiver')).to_contain_text('Para Dani')
         expect(loc('#shared-totals strong')).to_have_text(['$20.000','$0'])
         debt()
+        expect(field('detail')).to_contain_text('Mercado')
+        expect(field('detail')).to_contain_text('ID bill')
+        assert field('detail').evaluate('e=>e.scrollWidth<=e.clientWidth+1')
+        assert field('expense').evaluate('''e=>{
+          const c=document.createElement('canvas').getContext('2d'),s=getComputedStyle(e);
+          c.font=s.fontSize+' '+s.fontFamily;
+          return c.measureText(e.selectedOptions[0].text).width+parseFloat(s.paddingLeft)+40<=e.clientWidth;
+        }''')
+        expect(loc('.saving-card label')).to_have_count(2)
+        assert loc('.saving-card input').evaluate_all("xs=>xs.length===2 && xs.every(e=>e.labels[0].offsetWidth>0)")
+        if out:
+            loc('.saving-card').screenshot(path=out/f'alcancia-{width}.png')
         field('amount').fill('10000')
         evidence('parcial')
         field('save').click()

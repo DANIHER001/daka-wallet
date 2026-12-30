@@ -75,6 +75,8 @@ with sync_playwright() as pw:
         expect(field('retry')).to_be_visible()
         expect(loc('#save')).to_be_disabled()
         expect(loc('#saving-create-button')).to_be_disabled()
+        expect(field('amount')).to_have_value('10000,00')
+        expect(field('percent')).to_have_value('66,67')
         evidence('incierto')
         field('retry').click()
         expect(loc('#shared-totals strong')).to_have_text(['$0','$23.333'])

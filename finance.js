@@ -10,7 +10,7 @@ export async function readWallet(db) {
   const {data,error}=await db.rpc('daka_wallet_balance',{p_space_id:nest.space_id,p_user_id:auth.user.id});
   if(error) throw error;
   if((typeof data!=='number'&&typeof data!=='string')||String(data).trim()===''||!Number.isFinite(Number(data))) throw Error('Saldo no disponible');
-  return {slot:nest.slot,rawBalance:data,balance:Number(data),userId:auth.user.id,spaceId:nest.space_id};
+  return {slot:nest.slot,rawBalance:data,userId:auth.user.id,spaceId:nest.space_id};
 }
 
 export async function createEntry(db, wallet, requestId, values, kind) {
@@ -35,7 +35,7 @@ export async function readPersonalHistory(db, wallet, offset=0, limit=20, ownerI
  if(ae) throw ae;
  if(auth?.user?.id!==wallet.userId) throw Error('La sesión cambió');
  const {data,error}=await db.from('entries')
-  .select('id,title,kind,category,amount,day,created_at')
+  .select('id,title,kind,category,amount::text,day,created_at')
   .eq('space_id',wallet.spaceId).eq('owner_id',ownerId)
   .eq('scope','personal').eq('deleted',false).in('kind',['income','expense'])
   .order('day',{ascending:false}).order('created_at',{ascending:false})
@@ -54,7 +54,7 @@ export async function readPartner(db,w){
  const result=await db.rpc('daka_view_wallet_balance',{p_space_id:w.spaceId,p_user_id:partner.user_id});
  if(result.error)throw result.error;
  if(result.data===null||!Number.isFinite(Number(result.data)))throw Error('Saldo no disponible');
- return {...partner,rawBalance:result.data,balance:Number(result.data)};
+ return {...partner,rawBalance:result.data};
 }
 export async function mutateEntry(db,w,op){
  const {data:auth,error:ae}=await db.auth.getUser();if(ae)throw ae;
@@ -66,7 +66,7 @@ export async function mutateEntry(db,w,op){
 }
 
 export async function readSavings(db,w){
- const {data,error}=await db.from('daka_savings').select('id,name,description,icon,goal_amount,balance').eq('space_id',w.spaceId).eq('archived',false).order('created_at').order('id');if(error)throw error;return data;
+ const {data,error}=await db.from('daka_savings').select('id,name,description,icon,goal_amount::text,balance::text').eq('space_id',w.spaceId).eq('archived',false).order('created_at').order('id');if(error)throw error;return data;
 }
-export async function readSavingMoves(db,id,offset=0){const {data,error}=await db.from('daka_savings_movements').select('id,user_id,movement_type,amount,note,created_at').eq('savings_id',id).order('created_at',{ascending:false}).order('id',{ascending:false}).range(offset,offset+19);if(error)throw error;return data;}
+export async function readSavingMoves(db,id,offset=0){const {data,error}=await db.from('daka_savings_movements').select('id,user_id,movement_type,amount::text,note,created_at').eq('savings_id',id).order('created_at',{ascending:false}).order('id',{ascending:false}).range(offset,offset+19);if(error)throw error;return data;}
 export async function writeSaving(db,w,op){const {data:auth,error:ae}=await db.auth.getUser();if(ae)throw ae;if(auth?.user?.id!==w.userId)throw Error('La sesión cambió');const {data,error}=await db.rpc(op.rpc,{...op.args,p_request_id:op.id});if(error)throw error;if(typeof data!=='string'||!data)throw Error('Confirmación no disponible');return data;}

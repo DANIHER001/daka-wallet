@@ -47,6 +47,9 @@ function balances(a,b){
 test('secuencia de aceptación de pareja',async t=>{
   await ready();
   await t.test('rechazo por servidor ante saldo o deuda desactualizados',async()=>{
+    fill('10000');
+    assert.equal(tx('expense').children[1].textContent,'Gasto 1');
+    assert.match(tx('detail').textContent,/Mercado · 30.12.2026 · Total .*40.000 · ID bill/);
     for(const mode of ['low','over']){
       sim.mode=mode;fill('10000');await submit();
       assert.match(tx('status').textContent,/rechazada/);
@@ -106,4 +109,20 @@ test('secuencia de aceptación de pareja',async t=>{
     assert.equal(get('balance').textContent,'$44.999,92');
     assert.equal(get('partner-balance').textContent,'$15.000,08');
   });
+});
+
+test('alcancías con centavos por encima de Number seguro, meta y etiquetas',async()=>{
+  sim.savingRows=[
+    {id:'x',name:'Reserva',balance:'90071992547409.91',goal_amount:null},
+    {id:'y',name:'Meta',balance:'0.02',goal_amount:'0.04'}
+  ];
+  get('refresh').onclick();
+  await wait(()=>!get('refresh').disabled);
+  assert.equal(get('savings-total').textContent,'$90.071.992.547.409,93');
+  const card=get('savings-list').children[1];
+  assert.match(card.textContent,/50,0%/);
+  const [label,value,noteLabel,note]=card.children[5].children;
+  assert.equal(label.htmlFor,value.id);
+  assert.equal(noteLabel.htmlFor,note.id);
+  assert.ok(label.textContent && noteLabel.textContent && value.id && note.id);
 });

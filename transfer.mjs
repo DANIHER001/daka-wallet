@@ -1,5 +1,5 @@
-import {scaled,numeric} from './shared-entry.mjs?v=14050';
-import {hundredths,decimal} from './shared-debts.mjs?v=14050';
+import {scaled,numeric} from './shared-entry.mjs?v=14051';
+import {hundredths,decimal} from './shared-debts.mjs?v=14051';
 
 const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const key = w => 'daka-transfer-v2:'+w.userId+':'+w.spaceId;
@@ -95,7 +95,7 @@ export function transferForm({getWallet,getDb,blocked,setBusy,refresh,sync}) {
     f('list').replaceChildren();
     f('more').onclick=null;
     f('expense').replaceChildren();
-    f('receiver').textContent=f('help').textContent='';
+    f('receiver').textContent=f('help').textContent=f('detail').textContent='';
   }
   function forget() {
     owner=pending=null;
@@ -113,7 +113,7 @@ export function transferForm({getWallet,getDb,blocked,setBusy,refresh,sync}) {
     if (pending) {
       const a=pending.args;
       f('kind').value=a.p_shared_expense_id===null?'free':'debt';
-      f('amount').value=a.p_amount;
+      f('amount').value=a.p_amount.replace('.',',');
       f('note').value=a.p_note;
       f('expense').value=a.p_shared_expense_id||'';
       say(unknown);
@@ -129,6 +129,9 @@ export function transferForm({getWallet,getDb,blocked,setBusy,refresh,sync}) {
     f('choice').hidden=!owed;
     f('expense').disabled=!owed;
     f('full').disabled=!item?.remaining;
+    f('detail').hidden=!owed || !item;
+    f('detail').textContent=owed && item ?
+      item.title+' · '+date(item.day)+' · Total '+cop(item.total)+' · ID '+item.id : '';
     f('help').textContent=owed ? (item?'Pendiente · '+cop(item.remaining):'Elige el gasto que quieres pagar.') :
       f('kind').value==='free'?'Este envío no reduce ninguna deuda.':'Selecciona un abono o una transferencia libre.';
     f('save').hidden=!!pending || invalid;
@@ -152,7 +155,8 @@ export function transferForm({getWallet,getDb,blocked,setBusy,refresh,sync}) {
     let count=0;
     for (const row of data.rows) {
       if (!row.owedByMe || (!row.remaining && !(pending && row.id===selected))) continue;
-      option(row.id,date(row.day)+' · '+row.title+' · '+cop(row.remaining)+' · '+row.id.slice(0,6));
+      // Clave real en value. El número identifica la misma tarjeta en esta consulta.
+      option(row.id,'Gasto '+row.position);
       count++;
     }
     options.value=selected||'';
@@ -196,7 +200,7 @@ export function transferForm({getWallet,getDb,blocked,setBusy,refresh,sync}) {
       check(a.p_receiver_id===receiver,'El destinatario cambió. Revisa la solicitud.');
       const item=snapshot.rows.find(r=>r.id===a.p_shared_expense_id);
       if (a.p_shared_expense_id!==null) check(item?.owedByMe && item.payer_id===receiver,'No se pudo verificar el gasto.');
-      const why=item?'Abono a «'+item.title+'» del '+date(item.day):'Transferencia libre sin abonar deudas';
+      const why=item?'Abono a «'+item.title+'» del '+date(item.day)+' · ID '+item.id:'Transferencia libre sin abonar deudas';
       if (!confirm((retry?'Reintentar la misma solicitud. ':'')+why+'. ¿Enviar '+cop(scaled(a.p_amount))+' COP a '+recipient(w)+'?')) return;
     } catch(e) {say(e.message);return;}
     sending=true;setBusy(true);sync();
