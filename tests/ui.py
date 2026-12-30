@@ -22,7 +22,7 @@ with sync_playwright() as pw:
                 return r.fulfill(content_type='text/javascript',body="window.writes=0;window.NIDO_CONFIG={url:'https://mock.invalid',key:'mock'}")
             if name=='supabase-js@2':
                 return r.fulfill(content_type='text/javascript',body=mock)
-            if url.startswith('http://localhost/') and name in ['billetera-prueba.html','wallet-preview.css','wallet-preview.js','finance.js','shared-debts.mjs','shared-entry.mjs']:
+            if url.startswith('http://localhost/') and name in ['billetera-prueba.html','wallet-preview.css','wallet-preview.js','finance.js','shared-debts.mjs','shared-entry.mjs','transfer.mjs']:
                 return r.fulfill(path=name,content_type='text/javascript' if name.endswith('.mjs') else None)
             errors.append(url)
             r.abort()

@@ -82,7 +82,7 @@ function mock({change=false,alter=()=>{}}={}) {
         order(k){assert.equal(k,'id');return this;},
         async range(start,end){
           assert.equal(filters.space_id,'n');
-          if(name==='daka_transfers')assert.equal(filters.transfer_type,'settlement');
+          if(name==='daka_transfers')assert.equal(filters.transfer_type,undefined);
           logs.push([name,start]);
           const result={count:data[name].length,data:data[name].slice(start,Math.min(start+37,end+1))};
           if(start===37)alter(result);

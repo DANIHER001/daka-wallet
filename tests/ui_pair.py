@@ -9,7 +9,7 @@ out = Path(sys.argv[1]) if len(sys.argv) > 1 else None
 if out:
     out.mkdir(parents=True, exist_ok=True)
 allowed = {'billetera-prueba.html','wallet-preview.css','wallet-preview.js','finance.js',
-           'shared-debts.mjs','shared-entry.mjs'}
+           'shared-debts.mjs','shared-entry.mjs','transfer.mjs'}
 mock = Path('tests/pair-fixture.js').read_text()
 with sync_playwright() as pw:
     exe = os.environ.get('CHROMIUM_PATH')

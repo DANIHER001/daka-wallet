@@ -1,13 +1,13 @@
 // Lectura exclusiva del nido. PostgREST devuelve numeric como texto para
 // evitar que JSON.parse pierda centavos antes de convertir a BigInt.
 const expenses = 'id,space_id,title,day,payer_id,debtor_id,amount::text,debtor_amount::text,payer_percentage::text,debtor_percentage::text';
-const payments = 'id,space_id,sender_id,receiver_id,transfer_type,shared_expense_id,amount::text';
+const payments = 'id,space_id,sender_id,receiver_id,transfer_type,shared_expense_id,day,created_at,note,amount::text';
 
 function check(ok) {
   if (!ok) throw new Error('Datos de pareja incompletos o inconsistentes');
 }
 
-function hundredths(value) {
+export function hundredths(value) {
   check(typeof value === 'string' && /^\d+(?:\.\d{1,2}0*)?$/.test(value));
   const [whole, fraction = ''] = value.split('.');
   return BigInt(whole) * 100n + BigInt((fraction + '00').slice(0, 2));
@@ -24,7 +24,6 @@ async function allRows(db, space, table, columns) {
   let total;
   do {
     let query = db.from(table).select(columns, {count:'exact'}).eq('space_id', space);
-    if (table === 'daka_transfers') query = query.eq('transfer_type', 'settlement');
     const {data, error, count} = await query.order('id').range(rows.length, rows.length + 99);
     if (error) throw error;
     check(Number.isSafeInteger(count) && count >= 0 && Array.isArray(data));
@@ -64,16 +63,27 @@ export function reconcile(items, transfers, wallet, other) {
     check(debt === (quotient + 5000n) / 10000n);
     byId.set(id, {...item, total, debt, payerPct, debtorPct, paid:0n, owedByMe:debtor === me});
   }
+  // Historial y deuda comparten exactamente las mismas páginas.
+  const history = [];
   for (const t of transfers) {
-    if (t.transfer_type === 'internal') continue;
-    check(t.transfer_type === 'settlement' && t.space_id === spaceId && t.id && !seen.has(t.id));
+    check(t.space_id === spaceId && t.id && !seen.has(t.id));
     seen.add(t.id);
-    const item = byId.get(t.shared_expense_id);
-    check(item && t.sender_id === item.debtor_id && t.receiver_id === item.payer_id);
-    const amount = hundredths(t.amount);
-    check(amount > 0n && item.paid + amount <= item.debt);
-    item.paid += amount;
+    const sent = t.sender_id === me;
+    check(sent ? t.receiver_id === other : t.sender_id === other && t.receiver_id === me);
+    const cents = hundredths(t.amount);
+    check(cents > 0n && cents < 10n ** 16n);
+    let title = 'Transferencia libre';
+    if (t.transfer_type === 'settlement') {
+      const item = byId.get(t.shared_expense_id);
+      check(item && t.sender_id === item.debtor_id && t.receiver_id === item.payer_id);
+      check(item.paid + cents <= item.debt);
+      item.paid += cents;
+      title = 'Abono · ' + item.title;
+    } else check(t.transfer_type === 'internal' && t.shared_expense_id === null);
+    history.push({...t, cents, sent, title});
   }
+  history.sort((a,b) => (b.day || '').localeCompare(a.day || '') ||
+    (b.created_at || '').localeCompare(a.created_at || '') || b.id.localeCompare(a.id));
   let payable = 0n, receivable = 0n;
   const rows = [...byId.values()];
   for (const row of rows) {
@@ -82,7 +92,7 @@ export function reconcile(items, transfers, wallet, other) {
     else receivable += row.remaining;
   }
   rows.sort((a,b) => b.day.localeCompare(a.day) || b.id.localeCompare(a.id));
-  return {rows, payable, receivable};
+  return {rows, payable, receivable, history};
 }
 
 export async function readSharedDebts(db, wallet, other) {

@@ -10,7 +10,7 @@ export async function readWallet(db) {
   const {data,error}=await db.rpc('daka_wallet_balance',{p_space_id:nest.space_id,p_user_id:auth.user.id});
   if(error) throw error;
   if((typeof data!=='number'&&typeof data!=='string')||String(data).trim()===''||!Number.isFinite(Number(data))) throw Error('Saldo no disponible');
-  return {slot:nest.slot,balance:Number(data),userId:auth.user.id,spaceId:nest.space_id};
+  return {slot:nest.slot,rawBalance:data,balance:Number(data),userId:auth.user.id,spaceId:nest.space_id};
 }
 
 export async function createEntry(db, wallet, requestId, values, kind) {
@@ -49,10 +49,12 @@ export async function readPartner(db,w){
  if(error)throw error;
  if(data.length!==1)throw Error('Pareja no disponible');
  const partner=data[0];
+ if (!partner.user_id || partner.user_id===w.userId || partner.slot!==3-w.slot)
+   throw Error('Identidad de pareja no verificable');
  const result=await db.rpc('daka_view_wallet_balance',{p_space_id:w.spaceId,p_user_id:partner.user_id});
  if(result.error)throw result.error;
  if(result.data===null||!Number.isFinite(Number(result.data)))throw Error('Saldo no disponible');
- return {...partner,balance:Number(result.data)};
+ return {...partner,rawBalance:result.data,balance:Number(result.data)};
 }
 export async function mutateEntry(db,w,op){
  const {data:auth,error:ae}=await db.auth.getUser();if(ae)throw ae;

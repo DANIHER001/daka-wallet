@@ -26,3 +26,13 @@ form{border-top:1px solid #385344;margin-top:22px;padding-top:16px}h2{font-size:
 #pair-save {margin-top:18px;background:#b9e2ad;color:#112c1d;font-weight:700}
 #pair-status {color:#f3dcb4}
 #pair-mode:focus-visible {outline:2px solid #c5e0bd}
+
+#tx-box {overflow-wrap:anywhere;min-width:0}
+#tx-form {padding:0;border:0}
+#tx-fields select,#tx-fields input {font-size:1rem;min-width:0;max-width:100%}
+#tx-fields select:focus-visible {outline:2px solid #c5e0bd}
+#tx-help {background:#254334;padding:12px;border-radius:12px;color:#d9eed3}
+#tx-save {background:#b9e2ad;color:#112c1d;font-weight:700}
+#tx-status {color:#f3dcb4}
+#tx-list li {padding:15px 0;border-bottom:1px solid #405e49}
+#tx-list strong {display:block;margin-top:6px}

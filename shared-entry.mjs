@@ -1,4 +1,4 @@
-import {decimal} from './shared-debts.mjs?v=14032';
+import {decimal} from './shared-debts.mjs?v=14050';
 
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 const key = w => 'daka-shared-v2:' + w.userId + ':' + w.spaceId;
@@ -16,7 +16,7 @@ export function scaled(raw, percentage = false) {
   return n;
 }
 
-const numeric = n => String(n / 100n) + '.' + String(n % 100n).padStart(2,'0');
+export const numeric = n => String(n / 100n) + '.' + String(n % 100n).padStart(2,'0');
 
 export function payload({title,amount,percentage,category,day,note}) {
   if (!title.trim() || [...title.trim()].length > 200) throw Error('Escribe un título de hasta 200 caracteres.');
@@ -159,6 +159,10 @@ export function sharedForm({getWallet,getDb,blocked,setBusy,refresh,sync}) {
       const perform=async lock=>{
         if (!active()) return;
         if (!lock) {restore(w);say('Hay otra pestaña procesando el gasto. Actualiza al terminar.');return;}
+        if (localStorage.getItem('daka-transfer-v2:'+w.userId+':'+w.spaceId)!==null) {
+          say('Primero confirma la transferencia pendiente.');
+          return;
+        }
         const saved=recover(localStorage,w);
         if (JSON.stringify(saved)!==JSON.stringify(pending)) {
           restore(w);

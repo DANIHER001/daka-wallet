@@ -27,3 +27,11 @@ test('ids únicos y etiquetas explícitas para los controles del formulario',()=
   for (const id of inputs) assert.ok(html.includes('label for="'+id+'"'));
   assert.ok(html.includes('id="pair-status" role="status"'));
 });
+test('etiquetas y contraste estático del formulario de transferencias',()=>{
+  for(const name of ['kind','expense','amount','note'])assert.ok(html.includes('label for="tx-'+name+'"'));
+  assert.ok(html.includes('id="tx-status" role="status"'));
+  for (const [fg,bg] of [['#tx-save','#tx-save'],['#tx-status','section'],['#tx-help','#tx-help']]) {
+    const [a,b]=[luminance(color(fg,'color')),luminance(color(bg,'background'))].sort((a,b)=>a-b);
+    assert.ok((b+0.05)/(a+0.05)>=4.5);
+  }
+});
