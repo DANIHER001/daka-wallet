@@ -1,4 +1,4 @@
-import {readWallet,createEntry} from './finance.js?v=1352';
+import {readWallet,createEntry,readPersonalHistory} from './finance.js?v=1364';
 const $=id=>document.getElementById(id);
 let db,version=0,session=null,wallet=null,busy=false,pending=null;
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
@@ -8,7 +8,29 @@ const key=(kind,user)=>'daka-'+kind+'-pending-'+user;
 function formControls(){for(const kind of kinds){const i=ids(kind);const own=pending?.kind===kind;$(i.form).hidden=!wallet||wallet.userId!==session?.user.id;$(i.fields).disabled=busy||!!pending;$(i.save).disabled=busy|| (!!pending&&!own);$(i.save).textContent=own?'Reintentar mismo '+i.label:'Guardar '+i.label;} $('logout').disabled=busy||!!pending; $('refresh').disabled=busy;}
 function resetForm(kind){const i=ids(kind);$(i.form).reset();$(i.day).value=today();}
 function restorePending(result){for(const kind of kinds){const raw=localStorage.getItem(key(kind,result.userId));if(!raw)continue;const item=JSON.parse(raw);if(item.userId!==result.userId||item.spaceId!==result.spaceId)continue;pending={...item,kind};const i=ids(kind);$(i.title).value=item.values.title;$(i.amount).value=item.values.amount;$(i.category).value=item.values.category;$(i.day).value=item.values.day;$(i.status).textContent='Hay un movimiento sin confirmar. Reintenta la misma operación.';break;}}
-const clear=()=>{wallet=null;formControls();$('balance').textContent='—';$('hello').textContent='Nuestro nido';};
+let historyOffset=0, historyBusy=false;
+const money=n=>new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:2}).format(n);
+function clearHistory(){historyOffset=0;historyBusy=false;$('history').hidden=true;$('history-list').replaceChildren();$('history-status').textContent='';$('history-more').hidden=true;}
+async function loadHistory(ticket=version){
+ if(historyBusy||!wallet)return;
+ const current=wallet;historyBusy=true;$('history').hidden=false;$('history-more').disabled=true;
+ $('history-status').textContent='Consultando movimientos…';
+ try{
+  const result=await readPersonalHistory(db,current,historyOffset);
+  if(ticket!==version||wallet!==current||session?.user.id!==current.userId)return;
+  for(const entry of result.rows){
+   const li=document.createElement('li');li.className='movement';
+   const info=document.createElement('div');const title=document.createElement('strong');title.textContent=entry.title;
+   const meta=document.createElement('small');meta.textContent=[entry.day,entry.category].filter(Boolean).join(' · ');
+   info.append(title,meta);const amount=document.createElement('span');amount.className=entry.kind==='income'?'positive':'negative';
+   amount.textContent=(entry.kind==='income'?'+ ':'− ')+money(Number(entry.amount));li.append(info,amount);$('history-list').append(li);
+  }
+  historyOffset+=result.rows.length;$('history-more').hidden=!result.more;$('history-more').textContent='Ver más movimientos';
+  $('history-status').textContent=historyOffset?'':'Aún no tienes movimientos personales.';
+ }catch{if(ticket===version){$('history-status').textContent='No pudimos consultar el historial. Intenta nuevamente.';$('history-more').hidden=false;$('history-more').textContent='Reintentar historial';}}
+ finally{if(ticket===version){historyBusy=false;$('history-more').disabled=false;}}
+}
+const clear=()=>{clearHistory();wallet=null;formControls();$('balance').textContent='—';$('hello').textContent='Nuestro nido';};
 function controls(){ $('login').hidden=!!session;$('refresh').hidden=!session;$('logout').hidden=!session; }
 async function refresh(){
  const ticket=++version;clear();controls();
@@ -21,6 +43,7 @@ async function refresh(){
  $('hello').textContent=result.slot===1?'Hola, Dani 🐼':'Hola, Karo 🐻';
  $('balance').textContent=new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:2}).format(result.balance);
  $('status').textContent='Saldo actualizado correctamente.';
+ await loadHistory(ticket);
  }catch{if(ticket===version)$('status').textContent='No pudimos consultar tu saldo. Intenta actualizar.';}
  finally{if(ticket===version)$('refresh').disabled=false;}
 }
@@ -29,6 +52,7 @@ async function init(){
  db=window.supabase.createClient(window.NIDO_CONFIG.url,window.NIDO_CONFIG.key);
  $('login').onclick=async()=>{try{const {error}=await db.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});if(error)throw error;}catch{$('status').textContent='No se pudo iniciar sesión.';}};
  $('logout').onclick=async()=>{++version;clear();try{const {error}=await db.auth.signOut({scope:'local'});if(error)throw error;session=null;await refresh();}catch{$('status').textContent='No se pudo cerrar sesión. Intenta nuevamente.';}};
+ $('history-more').onclick=()=>loadHistory();
  $('refresh').onclick=()=>{if(!busy)refresh();};
  for(const kind of kinds){const i=ids(kind);resetForm(kind);$(i.form).onsubmit=async e=>{
  e.preventDefault();if(busy||!wallet||wallet.userId!==session?.user.id)return;

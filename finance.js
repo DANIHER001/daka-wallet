@@ -28,3 +28,18 @@ export async function createEntry(db, wallet, requestId, values, kind) {
 
 export const createIncome=(db,w,id,v)=>createEntry(db,w,id,v,'income');
 export const createExpense=(db,w,id,v)=>createEntry(db,w,id,v,'expense');
+
+// Historial personal: lectura paginada, sin modificar movimientos.
+export async function readPersonalHistory(db, wallet, offset=0, limit=20) {
+ const {data:auth,error:ae}=await db.auth.getUser();
+ if(ae) throw ae;
+ if(auth?.user?.id!==wallet.userId) throw Error('La sesión cambió');
+ const {data,error}=await db.from('entries')
+  .select('id,title,kind,category,amount,day,created_at')
+  .eq('space_id',wallet.spaceId).eq('owner_id',wallet.userId)
+  .eq('scope','personal').eq('deleted',false).in('kind',['income','expense'])
+  .order('day',{ascending:false}).order('created_at',{ascending:false})
+  .order('id',{ascending:false}).range(offset,offset+limit);
+ if(error) throw error;
+ return {rows:data.slice(0,limit),more:data.length>limit};
+}
