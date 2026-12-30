@@ -5,3 +5,5 @@ form{border-top:1px solid #385344;margin-top:22px;padding-top:16px}h2{font-size:
 #expense h2{color:#e2b6a0}#expense-save{background:#65483e;border-color:#997363;margin-top:18px}#expense-status{min-height:0;font-size:.9rem}#expense-status:empty{display:none}
 
 .history{border-top:1px solid #385344;margin-top:22px;padding-top:16px}.history p{min-height:0;font-size:.9rem}.history p:empty{display:none}.history ul{list-style:none;margin:0;padding:0}.movement{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:14px 0;border-bottom:1px solid #385344}.movement div{flex:1;min-width:0;overflow-wrap:anywhere}.movement span{font-weight:700;overflow-wrap:anywhere;max-width:100%}.positive{color:#b9e2ad}.negative{color:#efbca8}
+
+.actions{flex-basis:100%!important;display:flex;gap:8px}.actions button{font-size:.85rem;padding:8px}.actions button:last-child{background:#65483e}#mutation-status{overflow-wrap:anywhere}#partner-wallet{border:1px solid #55765e;background:#203b30}

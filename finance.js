@@ -30,16 +30,35 @@ export const createIncome=(db,w,id,v)=>createEntry(db,w,id,v,'income');
 export const createExpense=(db,w,id,v)=>createEntry(db,w,id,v,'expense');
 
 // Historial personal: lectura paginada, sin modificar movimientos.
-export async function readPersonalHistory(db, wallet, offset=0, limit=20) {
+export async function readPersonalHistory(db, wallet, offset=0, limit=20, ownerId=wallet.userId) {
  const {data:auth,error:ae}=await db.auth.getUser();
  if(ae) throw ae;
  if(auth?.user?.id!==wallet.userId) throw Error('La sesión cambió');
  const {data,error}=await db.from('entries')
   .select('id,title,kind,category,amount,day,created_at')
-  .eq('space_id',wallet.spaceId).eq('owner_id',wallet.userId)
+  .eq('space_id',wallet.spaceId).eq('owner_id',ownerId)
   .eq('scope','personal').eq('deleted',false).in('kind',['income','expense'])
   .order('day',{ascending:false}).order('created_at',{ascending:false})
   .order('id',{ascending:false}).range(offset,offset+limit);
  if(error) throw error;
  return {rows:data.slice(0,limit),more:data.length>limit};
+}
+
+export async function readPartner(db,w){
+ const {data,error}=await db.from('members').select('user_id,slot').eq('space_id',w.spaceId).neq('user_id',w.userId);
+ if(error)throw error;
+ if(data.length!==1)throw Error('Pareja no disponible');
+ const partner=data[0];
+ const result=await db.rpc('daka_view_wallet_balance',{p_space_id:w.spaceId,p_user_id:partner.user_id});
+ if(result.error)throw result.error;
+ if(result.data===null||!Number.isFinite(Number(result.data)))throw Error('Saldo no disponible');
+ return {...partner,balance:Number(result.data)};
+}
+export async function mutateEntry(db,w,op){
+ const {data:auth,error:ae}=await db.auth.getUser();if(ae)throw ae;
+ if(auth?.user?.id!==w.userId)throw Error('La sesión cambió');
+ const args={p_space_id:w.spaceId,p_request_id:op.id,p_entry_id:op.entryId};
+ if(op.kind==='update')Object.assign(args,{p_title:op.values.title,p_amount:op.values.amount,p_category:op.values.category,p_day:op.values.day});
+ const {data,error}=await db.rpc(op.kind==='update'?'daka_update_personal_entry_v2':'daka_delete_personal_entry_v2',args);
+ if(error)throw error;if(data!==op.entryId)throw Error('Confirmación no disponible');return data;
 }

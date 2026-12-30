@@ -1,11 +1,11 @@
-import {readWallet,createEntry,readPersonalHistory} from './finance.js?v=1364';
+import {readWallet,createEntry,readPersonalHistory,readPartner,mutateEntry} from './finance.js?v=1401';
 const $=id=>document.getElementById(id);
 let db,version=0,session=null,wallet=null,busy=false,pending=null;
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;};
 const ids=(kind)=>kind==='income'?{form:'income',fields:'fields',save:'save',title:'description',amount:'amount',category:'category',day:'day',status:'income-status',label:'ingreso'}:{form:'expense',fields:'expense-fields',save:'expense-save',title:'expense-description',amount:'expense-amount',category:'expense-category',day:'expense-day',status:'expense-status',label:'gasto'};
 const kinds=['income','expense'];
 const key=(kind,user)=>'daka-'+kind+'-pending-'+user;
-function formControls(){for(const kind of kinds){const i=ids(kind);const own=pending?.kind===kind;$(i.form).hidden=!wallet||wallet.userId!==session?.user.id;$(i.fields).disabled=busy||!!pending;$(i.save).disabled=busy|| (!!pending&&!own);$(i.save).textContent=own?'Reintentar mismo '+i.label:'Guardar '+i.label;} $('logout').disabled=busy||!!pending; $('refresh').disabled=busy;}
+function formControls(){syncMutation();for(const kind of kinds){const i=ids(kind);const own=pending?.kind===kind;$(i.form).hidden=!wallet||wallet.userId!==session?.user.id;$(i.fields).disabled=busy||!!pending||!!mutationPending;$(i.save).disabled=busy||!!mutationPending|| (!!pending&&!own);$(i.save).textContent=own?'Reintentar mismo '+i.label:'Guardar '+i.label;} $('logout').disabled=busy||!!pending||!!mutationPending; $('refresh').disabled=busy;}
 function resetForm(kind){const i=ids(kind);$(i.form).reset();$(i.day).value=today();}
 function restorePending(result){for(const kind of kinds){const raw=localStorage.getItem(key(kind,result.userId));if(!raw)continue;const item=JSON.parse(raw);if(item.userId!==result.userId||item.spaceId!==result.spaceId)continue;pending={...item,kind};const i=ids(kind);$(i.title).value=item.values.title;$(i.amount).value=item.values.amount;$(i.category).value=item.values.category;$(i.day).value=item.values.day;$(i.status).textContent='Hay un movimiento sin confirmar. Reintenta la misma operación.';break;}}
 let historyOffset=0, historyBusy=false;
@@ -21,16 +21,16 @@ async function loadHistory(ticket=version){
   for(const entry of result.rows){
    const li=document.createElement('li');li.className='movement';
    const info=document.createElement('div');const title=document.createElement('strong');title.textContent=entry.title;
-   const meta=document.createElement('small');meta.textContent=[entry.day,entry.category].filter(Boolean).join(' · ');
+   const meta=document.createElement('small');meta.textContent=[formatDay(entry.day),entry.category].filter(Boolean).join(' · ');
    info.append(title,meta);const amount=document.createElement('span');amount.className=entry.kind==='income'?'positive':'negative';
-   amount.textContent=(entry.kind==='income'?'+ ':'− ')+money(Number(entry.amount));li.append(info,amount);$('history-list').append(li);
+   amount.textContent=(entry.kind==='income'?'+ ':'− ')+money(Number(entry.amount));li.append(info,amount);const actions=document.createElement('div');actions.className='actions';for(const [label,fn] of [['Editar',()=>openEdit(entry)],['Eliminar',()=>removeEntry(entry)]]){const b=document.createElement('button');b.textContent=label;b.className='entry-action';b.disabled=busy||!!pending||!!mutationPending||!!mutationPending;b.onclick=fn;actions.append(b);}li.append(actions);$('history-list').append(li);
   }
   historyOffset+=result.rows.length;$('history-more').hidden=!result.more;$('history-more').textContent='Ver más movimientos';
   $('history-status').textContent=historyOffset?'':'Aún no tienes movimientos personales.';
  }catch{if(ticket===version){$('history-status').textContent='No pudimos consultar el historial. Intenta nuevamente.';$('history-more').hidden=false;$('history-more').textContent='Reintentar historial';}}
  finally{if(ticket===version){historyBusy=false;$('history-more').disabled=false;}}
 }
-const clear=()=>{clearHistory();wallet=null;formControls();$('balance').textContent='—';$('hello').textContent='Nuestro nido';};
+const clear=()=>{clearPartner();editing=null;$('edit-form').hidden=true;clearHistory();wallet=null;formControls();$('balance').textContent='—';$('hello').textContent='Nuestro nido';};
 function controls(){ $('login').hidden=!!session;$('refresh').hidden=!session;$('logout').hidden=!session; }
 async function refresh(){
  const ticket=++version;clear();controls();
@@ -38,12 +38,12 @@ async function refresh(){
  $('status').textContent='Consultando saldo…';$('refresh').disabled=true;
  try{const result=await readWallet(db);if(ticket!==version||result.userId!==session?.user.id)return;
  wallet=result;
- if(!busy&&!pending)restorePending(result);
+ if(!busy&&!pending){restorePending(result);restoreMutation(result); }
  formControls();
  $('hello').textContent=result.slot===1?'Hola, Dani 🐼':'Hola, Karo 🐻';
  $('balance').textContent=new Intl.NumberFormat('es-CO',{style:'currency',currency:'COP',maximumFractionDigits:2}).format(result.balance);
  $('status').textContent='Saldo actualizado correctamente.';
- await loadHistory(ticket);
+ await Promise.all([loadHistory(ticket),loadPartner(ticket)]);
  }catch{if(ticket===version)$('status').textContent='No pudimos consultar tu saldo. Intenta actualizar.';}
  finally{if(ticket===version)$('refresh').disabled=false;}
 }
@@ -52,10 +52,10 @@ async function init(){
  db=window.supabase.createClient(window.NIDO_CONFIG.url,window.NIDO_CONFIG.key);
  $('login').onclick=async()=>{try{const {error}=await db.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.origin+location.pathname}});if(error)throw error;}catch{$('status').textContent='No se pudo iniciar sesión.';}};
  $('logout').onclick=async()=>{++version;clear();try{const {error}=await db.auth.signOut({scope:'local'});if(error)throw error;session=null;await refresh();}catch{$('status').textContent='No se pudo cerrar sesión. Intenta nuevamente.';}};
- $('history-more').onclick=()=>loadHistory();
+ $('history-more').onclick=()=>loadHistory();$('partner-more').onclick=()=>loadPartnerHistory(version);$('edit-cancel').onclick=()=>{editing=null;syncMutation();};$('edit-form').onsubmit=submitEdit;$('mutation-retry').onclick=runMutation;
  $('refresh').onclick=()=>{if(!busy)refresh();};
  for(const kind of kinds){const i=ids(kind);resetForm(kind);$(i.form).onsubmit=async e=>{
- e.preventDefault();if(busy||!wallet||wallet.userId!==session?.user.id)return;
+ e.preventDefault();if(busy||mutationPending||!wallet||wallet.userId!==session?.user.id)return;
  const current=wallet;
  if(!pending){
  const values={title:$(i.title).value.trim(),amount:Number($(i.amount).value),category:$(i.category).value,day:$(i.day).value};
@@ -71,7 +71,22 @@ async function init(){
  catch(err){if(session?.user.id===current.userId){if(err?.code==='P0001'&&/saldo personal insuficiente/i.test(err.message||'')){try{localStorage.removeItem(key(kind,current.userId));if(pending===operation)pending=null;$(i.status).textContent='Operación rechazada: saldo personal insuficiente.';await refresh();}catch{$(i.status).textContent='Reintenta la misma operación.';}}else $(i.status).textContent='No se pudo confirmar el movimiento. Reintenta la misma operación; no crees otra.';}}
  finally{busy=false;formControls();}
  };}
- db.auth.onAuthStateChange((event,s)=>{if(session?.user.id!==s?.user.id){pending=null;for(const kind of kinds){resetForm(kind);$(ids(kind).status).textContent='';}}session=s;++version;clear();setTimeout(refresh,0);});
- window.addEventListener('focus',()=>{if(session&&!busy)refresh();});
+ db.auth.onAuthStateChange((event,s)=>{if(session?.user.id!==s?.user.id){pending=null;mutationPending=null;editing=null;$('mutation-status').textContent='';for(const kind of kinds){resetForm(kind);$(ids(kind).status).textContent='';}}session=s;++version;clear();setTimeout(refresh,0);});
+ window.addEventListener('focus',()=>{if(session&&!busy&&!editing)refresh();});
 }
+
+let partner=null,partnerOffset=0,partnerBusy=false,editing=null,mutationPending=null;
+const formatDay=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)?d.split('-').reverse().join('/'):d;
+function clearPartner(){partner=null;partnerOffset=0;partnerBusy=false;for(const id of ['partner-wallet','partner-history','partner-more'])$(id).hidden=true;$('partner-list').replaceChildren();$('partner-balance').textContent='—';$('partner-status').textContent='';}
+async function loadPartner(ticket){const w=wallet;try{const result=await readPartner(db,w);if(ticket!==version||wallet!==w)return;partner=result;const name=result.slot===1?'Dani 🐼':'Karo 🐻';$('partner-name').textContent='Billetera de '+name;$('partner-heading').textContent='Movimientos de '+name;$('partner-balance').textContent=money(result.balance);$('partner-wallet').hidden=false;$('partner-history').hidden=false;await loadPartnerHistory(ticket);}catch{if(ticket===version){$('partner-wallet').hidden=false;$('partner-name').textContent='Billetera de pareja no disponible';}}}
+async function loadPartnerHistory(ticket){if(!partner||!wallet||partnerBusy)return;const w=wallet,p=partner;partnerBusy=true;$('partner-more').disabled=true;try{const r=await readPersonalHistory(db,w,partnerOffset,20,p.user_id);if(ticket!==version||wallet!==w)return;for(const e of r.rows){const li=document.createElement('li');li.className='movement';const info=document.createElement('div'),t=document.createElement('strong'),m=document.createElement('small'),a=document.createElement('span');t.textContent=e.title;m.textContent=[formatDay(e.day),e.category].filter(Boolean).join(' · ');info.append(t,m);a.className=e.kind==='income'?'positive':'negative';a.textContent=(e.kind==='income'?'+ ':'− ')+money(Number(e.amount));li.append(info,a);$('partner-list').append(li);}partnerOffset+=r.rows.length;$('partner-status').textContent=partnerOffset?'':'Sin movimientos personales.';$('partner-more').hidden=!r.more;}catch{if(ticket===version){$('partner-status').textContent='No se pudo consultar. Reintenta.';$('partner-more').hidden=false;}}finally{if(ticket===version){partnerBusy=false;$('partner-more').disabled=false;}}}
+const mutationKey=u=>'daka-mutation-pending-'+u;
+function restoreMutation(w){const raw=localStorage.getItem(mutationKey(w.userId));if(raw){const op=JSON.parse(raw);if(op.userId===w.userId&&op.spaceId===w.spaceId){mutationPending=op;$('mutation-status').textContent='Operación pendiente de confirmar. Reintenta la misma.';}}}
+function syncMutation(){const blocked=busy||!!pending||!!mutationPending;document.querySelectorAll('.entry-action').forEach(b=>b.disabled=blocked);$('mutation').hidden=!wallet||(!editing&&!mutationPending&&!$('mutation-status').textContent);$('edit-form').hidden=!wallet||!editing||!!mutationPending;$('mutation-retry').hidden=!wallet||!mutationPending;$('mutation-retry').disabled=busy;}
+function openEdit(e){if(busy||pending||mutationPending||!wallet)return;editing=e;$('edit-title').value=e.title;$('edit-amount').value=e.amount;$('edit-category').value=e.category||'';$('edit-day').value=e.day;$('mutation-status').textContent='';syncMutation();$('edit-title').focus();}
+function submitEdit(e){e.preventDefault();if(!editing||!wallet||busy||pending||mutationPending)return;const values={title:$('edit-title').value.trim(),amount:Number($('edit-amount').value),category:$('edit-category').value.trim(),day:$('edit-day').value};if(!values.title||!Number.isFinite(values.amount)||values.amount<=0||!values.day)return;if(confirm('¿Guardar cambios en este movimiento real?'))startMutation('update',editing.id,values);}
+function removeEntry(e){if(busy||pending||mutationPending||!wallet)return;if(confirm('¿Eliminar este movimiento real: '+e.title+'?'))startMutation('delete',e.id);}
+function startMutation(kind,entryId,values){const w=wallet;const op={kind,entryId,values,id:crypto.randomUUID(),userId:w.userId,spaceId:w.spaceId};try{localStorage.setItem(mutationKey(w.userId),JSON.stringify(op));}catch{$('mutation-status').textContent='No se pudo guardar la referencia. No se envió.';syncMutation();return;}mutationPending=op;editing=null;runMutation();}
+async function runMutation(){const w=wallet,op=mutationPending;if(!w||!op||busy||pending||op.userId!==w.userId||op.spaceId!==w.spaceId)return;busy=true;formControls();$('mutation-status').textContent='Procesando…';try{await mutateEntry(db,w,op);localStorage.removeItem(mutationKey(w.userId));if(mutationPending===op)mutationPending=null;if(session?.user.id===w.userId){$('mutation-status').textContent='Movimiento actualizado correctamente.';await refresh();}}catch(e){if(session?.user.id===w.userId){if(typeof e?.code==='string'&&/^(P0001|42501|22...|23...)$/.test(e.code)){localStorage.removeItem(mutationKey(w.userId));if(mutationPending===op)mutationPending=null;$('mutation-status').textContent='Operación rechazada: '+e.message;}else $('mutation-status').textContent='No se confirmó la operación. Reintenta la misma.';}}finally{busy=false;formControls();}}
+
 init().catch(()=>{$('status').textContent='No se pudo iniciar la aplicación.';});
