@@ -1,3 +1,4 @@
+import {readSharedDebts, decimal} from './shared-debts.mjs?v=14031';
 import {readWallet,createEntry,readPersonalHistory,readPartner,mutateEntry,readSavings,readSavingMoves,writeSaving} from './finance.js?v=1402';
 const $=id=>document.getElementById(id);
 let db,version=0,session=null,wallet=null,busy=false,pending=null;
@@ -30,7 +31,7 @@ async function loadHistory(ticket=version){
  }catch{if(ticket===version){$('history-status').textContent='No pudimos consultar el historial. Intenta nuevamente.';$('history-more').hidden=false;$('history-more').textContent='Reintentar historial';}}
  finally{if(ticket===version){historyBusy=false;$('history-more').disabled=false;}}
 }
-const clear=()=>{clearSavings();clearPartner();editing=null;$('edit-form').hidden=true;clearHistory();wallet=null;formControls();$('balance').textContent='—';$('hello').textContent='Nuestro nido';};
+const clear=()=>{clearShared();clearSavings();clearPartner();editing=null;$('edit-form').hidden=true;clearHistory();wallet=null;formControls();$('balance').textContent='—';$('hello').textContent='Nuestro nido';};
 function controls(){ $('login').hidden=!!session;$('refresh').hidden=!session;$('logout').hidden=!session; }
 async function refresh(){
  const ticket=++version;clear();controls();
@@ -78,7 +79,7 @@ async function init(){
 let partner=null,partnerOffset=0,partnerBusy=false,editing=null,mutationPending=null;
 const formatDay=d=>/^\d{4}-\d{2}-\d{2}$/.test(d)?d.split('-').reverse().join('/'):d;
 function clearPartner(){partner=null;partnerOffset=0;partnerBusy=false;for(const id of ['partner-wallet','partner-history','partner-more'])$(id).hidden=true;$('partner-list').replaceChildren();$('partner-balance').textContent='—';$('partner-status').textContent='';}
-async function loadPartner(ticket){const w=wallet;try{const result=await readPartner(db,w);if(ticket!==version||wallet!==w)return;partner=result;const name=result.slot===1?'Dani 🐼':'Karo 🐻';$('partner-name').textContent='Billetera de '+name;$('partner-heading').textContent='Movimientos de '+name;$('partner-balance').textContent=money(result.balance);$('partner-wallet').hidden=false;$('partner-history').hidden=false;await loadPartnerHistory(ticket);}catch{if(ticket===version){$('partner-wallet').hidden=false;$('partner-name').textContent='Billetera de pareja no disponible';}}}
+async function loadPartner(ticket){const w=wallet;try{const result=await readPartner(db,w);if(ticket!==version||wallet!==w)return;partner=result;const name=result.slot===1?'Dani 🐼':'Karo 🐻';$('partner-name').textContent='Billetera de '+name;$('partner-heading').textContent='Movimientos de '+name;$('partner-balance').textContent=money(result.balance);$('partner-wallet').hidden=false;$('partner-history').hidden=false;await Promise.all([loadPartnerHistory(ticket),loadShared(ticket,w,result.user_id)]);}catch{if(ticket===version){$('partner-wallet').hidden=false;$('partner-name').textContent='Billetera de pareja no disponible';sharedError();}}}
 async function loadPartnerHistory(ticket){if(!partner||!wallet||partnerBusy)return;const w=wallet,p=partner;partnerBusy=true;$('partner-more').disabled=true;try{const r=await readPersonalHistory(db,w,partnerOffset,20,p.user_id);if(ticket!==version||wallet!==w)return;for(const e of r.rows){const li=document.createElement('li');li.className='movement';const info=document.createElement('div'),t=document.createElement('strong'),m=document.createElement('small'),a=document.createElement('span');t.textContent=e.title;m.textContent=[formatDay(e.day),e.category].filter(Boolean).join(' · ');info.append(t,m);a.className=e.kind==='income'?'positive':'negative';a.textContent=(e.kind==='income'?'+ ':'− ')+money(Number(e.amount));li.append(info,a);$('partner-list').append(li);}partnerOffset+=r.rows.length;$('partner-status').textContent=partnerOffset?'':'Sin movimientos personales.';$('partner-more').hidden=!r.more;}catch{if(ticket===version){$('partner-status').textContent='No se pudo consultar. Reintenta.';$('partner-more').hidden=false;}}finally{if(ticket===version){partnerBusy=false;$('partner-more').disabled=false;}}}
 const mutationKey=u=>'daka-mutation-pending-'+u;
 function restoreMutation(w){const raw=localStorage.getItem(mutationKey(w.userId));if(raw){const op=JSON.parse(raw);if(op.userId===w.userId&&op.spaceId===w.spaceId){mutationPending=op;$('mutation-status').textContent='Operación pendiente de confirmar. Reintenta la misma.';}}}
@@ -101,3 +102,60 @@ async function runSaving(){const w=wallet,op=savingPending;if(!w||!op||busy||pen
 $('savings-retry').onclick=runSaving;
 $('savings-create').onsubmit=e=>{e.preventDefault();if(!wallet)return;const name=$('saving-name').value.trim(),raw=$('saving-goal').value,goal=raw===''?null:Number(raw);if(!name||(goal!==null&&(!Number.isFinite(goal)||goal<=0)))return;if(confirm('¿Crear alcancía compartida '+name+'?'))startSaving('daka_create_savings_v2',{p_space_id:wallet.spaceId,p_name:name,p_goal:goal,p_description:$('saving-description').value.trim(),p_icon:'🐷'});};
 init().catch(()=>{$('status').textContent='No se pudo iniciar la aplicación.';});
+
+function clearShared() {
+  $('shared').hidden = true;
+  $('shared-status').textContent = '';
+  $('shared-list').replaceChildren();
+  $('shared-totals').replaceChildren();
+  $('shared-more').hidden = true;
+  $('shared-more').onclick = null;
+}
+
+function sharedError() {
+  clearShared();
+  $('shared').hidden = false;
+  $('shared-status').textContent = 'No se pudo verificar la deuda completa. Usa Actualizar saldo para volver a consultar.';
+}
+
+async function loadShared(ticket, w, other) {
+  $('shared').hidden = false;
+  $('shared-status').textContent = 'Consultando gastos y abonos…';
+  const current = () => ticket === version && w === wallet && session?.user.id === w.userId;
+  const cop = n => '$' + decimal(n);
+  try {
+    const {rows, payable, receivable} = await readSharedDebts(db, w, other);
+    if (!current()) return;
+    $('shared-status').textContent = rows.length ? 'Valores en COP · Las deudas no cambian tu saldo disponible.' : 'Todavía no hay gastos compartidos.';
+    if (!rows.length) return;
+    for (const [name, value] of [['Debes',payable],['Te deben',receivable]]) {
+      const summary = el('div');
+      summary.append(el('small',name),el('strong',cop(value)));
+      $('shared-totals').append(summary);
+    }
+    const partnerName = w.slot === 1 ? 'Karo' : 'Dani';
+    let offset = 0;
+    function more() {
+      if (!current()) return;
+      for (const row of rows.slice(offset, offset + 10)) {
+        const card = el('li',undefined,'debt-card');
+        const payer = row.owedByMe ? partnerName + ' pagó' : 'Pagaste';
+        const label = row.owedByMe ? 'Debes' : 'Te deben';
+        card.append(el('strong',row.title),
+          el('small',formatDay(row.day) + ' · ' + payer + ' ' + cop(row.total)),
+          el('small','Tu parte ' + decimal(row.owedByMe ? row.debtorPct : row.payerPct) +
+            ' % · ' + partnerName + ' ' + decimal(row.owedByMe ? row.payerPct : row.debtorPct) + ' %'),
+          el('small','Deuda inicial ' + cop(row.debt) + ' · Abonos ' + cop(row.paid)),
+          el('strong',row.remaining ? label + ' ' + cop(row.remaining) : 'Sin deuda pendiente',
+            row.remaining && row.owedByMe ? 'negative' : 'positive'));
+        $('shared-list').append(card);
+      }
+      offset += 10;
+      $('shared-more').hidden = offset >= rows.length;
+    }
+    $('shared-more').onclick = more;
+    more();
+  } catch {
+    if (current()) sharedError();
+  }
+}

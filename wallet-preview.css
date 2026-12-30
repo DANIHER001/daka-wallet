@@ -8,3 +8,11 @@ form{border-top:1px solid #385344;margin-top:22px;padding-top:16px}h2{font-size:
 
 .actions{flex-basis:100%!important;display:flex;gap:8px}.actions button{font-size:.85rem;padding:8px}.actions button:last-child{background:#65483e}#mutation-status{overflow-wrap:anywhere}#partner-wallet{border:1px solid #55765e;background:#203b30}
 .saving-card{border:1px solid #405e49;border-radius:16px;padding:14px;margin:14px 0;background:#20382b}.saving-card h3{overflow-wrap:anywhere}.saving-card strong{display:block;font-size:1.5rem;margin:10px 0}.saving-card progress{width:100%;accent-color:#83ad79}.saving-card input{margin:5px 0}.saving-card p{overflow-wrap:anywhere}.saving-card form{margin-top:12px;padding-top:8px}
+
+#shared {overflow-wrap:anywhere}
+#shared-totals {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:10px}
+#shared-totals div {background:#254334;border-radius:14px;padding:12px}
+#shared-totals small {margin:0 0 6px}
+#shared-totals strong {font-size:1.2rem}
+.debt-card {padding:18px 0;border-bottom:1px solid #405e49}
+.debt-card strong:last-child {display:block;margin-top:12px}
