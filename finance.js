@@ -62,3 +62,9 @@ export async function mutateEntry(db,w,op){
  const {data,error}=await db.rpc(op.kind==='update'?'daka_update_personal_entry_v2':'daka_delete_personal_entry_v2',args);
  if(error)throw error;if(data!==op.entryId)throw Error('Confirmación no disponible');return data;
 }
+
+export async function readSavings(db,w){
+ const {data,error}=await db.from('daka_savings').select('id,name,description,icon,goal_amount,balance').eq('space_id',w.spaceId).eq('archived',false).order('created_at').order('id');if(error)throw error;return data;
+}
+export async function readSavingMoves(db,id,offset=0){const {data,error}=await db.from('daka_savings_movements').select('id,user_id,movement_type,amount,note,created_at').eq('savings_id',id).order('created_at',{ascending:false}).order('id',{ascending:false}).range(offset,offset+19);if(error)throw error;return data;}
+export async function writeSaving(db,w,op){const {data:auth,error:ae}=await db.auth.getUser();if(ae)throw ae;if(auth?.user?.id!==w.userId)throw Error('La sesión cambió');const {data,error}=await db.rpc(op.rpc,{...op.args,p_request_id:op.id});if(error)throw error;if(typeof data!=='string'||!data)throw Error('Confirmación no disponible');return data;}
