@@ -50,10 +50,18 @@ export function reconcile(items, transfers, wallet, other) {
     check((payer === me && debtor === other) || (payer === other && debtor === me));
     const total = hundredths(item.amount), debt = hundredths(item.debtor_amount);
     const payerPct = hundredths(item.payer_percentage), debtorPct = hundredths(item.debtor_percentage);
-    check(total > 0n && debt <= total && payerPct + debtorPct === 10000n);
-    // Admitir ambos sentidos de redondeo al centavo sin elegir uno en el cliente.
+    check(total > 0n && total < 10n ** 16n && debt <= total && payerPct + debtorPct === 10000n);
+    // Comprobar el contrato sin reemplazar el valor generado por PostgreSQL.
+    // Centavos × centésimas de porcentaje. numeric redondea los empates hacia arriba
+    // en este dominio no negativo. La división por 100 puede redondear primero
+    // a 4 decimales en importes grandes (numeric.c, select_div_scale).
     const product = total * debtorPct;
-    check(debt >= product / 10000n && debt <= (product + 9999n) / 10000n);
+    // El grupo inicial en base 10000 del numerador supera 100 a partir
+    // de 101 × 10^12. El producto entero lleva cuatro decimales adicionales.
+    const quotient = product >= 101n * 10n ** 16n
+      ? ((product + 50n) / 100n) * 100n
+      : product;
+    check(debt === (quotient + 5000n) / 10000n);
     byId.set(id, {...item, total, debt, payerPct, debtorPct, paid:0n, owedByMe:debtor === me});
   }
   for (const t of transfers) {

@@ -23,6 +23,9 @@ window.supabase={createClient:()=>({
             payer_id:i===9?'a':'b',debtor_id:i===9?'b':'a',amount:'40000',payer_percentage:'50',debtor_percentage:'50',
             debtor_amount:scenario==='null'?null:'20000'}));
         }
+        if(name==='daka_shared_expenses' && ['rounded','wrong'].includes(scenario)){
+          Object.assign(rows[9],{amount:'40000.01',debtor_amount:scenario==='rounded'?'20000.01':'20000.00'});
+        }
         if(name==='daka_transfers' && scenario!=='empty'){
           if(scenario==='wait')await new Promise(resolve=>window.release=resolve);
           if(scenario==='error')return {error:{message:'error'}};

@@ -1,12 +1,16 @@
 """Run with python tests/ui.py from repository root. No external traffic."""
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
+import os
 import shutil
 import sys
 out = Path(sys.argv[1]) if len(sys.argv)>1 else None
 mock = Path('tests/fixture.js').read_text()
 with sync_playwright() as pw:
-    browser=pw.chromium.launch(executable_path=shutil.which('chromium') if Path(shutil.which('chromium') or '-').exists() and Path('/usr/lib/chromium/chromium').exists() else None)
+    executable = os.environ.get('CHROMIUM_PATH')
+    if not executable and Path('/usr/lib/chromium/chromium').exists():
+        executable = shutil.which('chromium')
+    browser=pw.chromium.launch(executable_path=executable)
     for width,height in [(360,800),(1366,900)]:
         page=browser.new_page(viewport=dict(width=width,height=height),service_workers='block')
         errors=[]
@@ -39,7 +43,11 @@ with sync_playwright() as pw:
         loc('#shared-more').click()
         expect(loc('.debt-card')).to_have_count(11)
         expect(loc('#shared-more')).to_be_hidden()
-        for case in ['null','empty','error','wait']:
+        page.evaluate("window.scenario='rounded'")
+        loc('#refresh').click()
+        expect(loc('.debt-card').first).to_contain_text('Deuda inicial $20.000,01')
+        expect(loc('#shared-totals strong')).to_have_text(['$200.000','$10.000,01'])
+        for case in ['wrong','null','empty','error','wait']:
             page.evaluate("v=>window.scenario=v",case)
             loc('#refresh').click()
             if case=='wait':

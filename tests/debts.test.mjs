@@ -25,9 +25,30 @@ test('porcentajes extremos y personalizados',()=>{
   for (const [p,d,amt] of [['0','100','40000'],['100','0','0'],['66.67','33.33','13332']])
     assert.equal(calc({payer_percentage:p,debtor_percentage:d,debtor_amount:amt}).receivable,BigInt(amt)*100n);
 });
-test('medio centavo conserva decisión del servidor',()=>{
-  for (const amt of ['0.00','0.01'])
-    assert.equal(calc({amount:'0.01',debtor_amount:amt}).receivable,amt==='0.01'?1n:0n);
+test('medio centavo redondea hacia arriba y rechaza cero',()=>{
+  const base={amount:'0.01',debtor_amount:'0.01'};
+  assert.equal(calc(base).receivable,1n);
+  assert.throws(()=>calc({...base,debtor_amount:'0.00'}));
+});
+for (const [pct,other,official,invalid] of [
+  ['49.99','50.01','0.00','0.01'],['50.01','49.99','0.01','0.00']
+]) test('umbral de medio centavo al '+pct+' %',()=>{
+  const input={amount:'0.01',debtor_percentage:pct,payer_percentage:other};
+  assert.equal(calc({...input,debtor_amount:official}).receivable,official==='0.00'?0n:1n);
+  assert.throws(()=>calc({...input,debtor_amount:invalid}));
+});
+test('límite numeric(16,2)',()=>assert.throws(()=>calc({
+  amount:'100000000000000.00',debtor_amount:'50000000000000.00'
+})));
+test('precisión intermedia de la división numeric para importes grandes',()=>{
+  const input={amount:'3000000000000.01',payer_percentage:'50.01',debtor_percentage:'49.99'};
+  assert.equal(calc({...input,debtor_amount:'1499700000000.01'}).receivable,149970000000001n);
+  assert.equal(calc({...input,amount:'1000000000000.01',debtor_amount:'499900000000.00'}).receivable,49990000000000n);
+});
+for(const field of ['amount','payer_percentage','debtor_percentage'])
+  test('rechaza nulo en '+field,()=>assert.throws(()=>calc({[field]:null})));
+test('porcentaje con tres cifras significativas tras la coma',()=>{
+  assert.throws(()=>calc({payer_percentage:'50.001',debtor_percentage:'49.999'}));
 });
 test('centavos exactos y monto superior a MAX_SAFE_INTEGER en centavos',()=>{
   assert.equal(calc({amount:'0.60',debtor_amount:'0.300'},[{...t,amount:'0.1'},{...t,id:'2',amount:'0.2'}]).receivable,0n);

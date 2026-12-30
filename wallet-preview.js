@@ -1,4 +1,4 @@
-import {readSharedDebts, decimal} from './shared-debts.mjs?v=14031';
+import {readSharedDebts, decimal} from './shared-debts.mjs?v=14032';
 import {readWallet,createEntry,readPersonalHistory,readPartner,mutateEntry,readSavings,readSavingMoves,writeSaving} from './finance.js?v=1402';
 const $=id=>document.getElementById(id);
 let db,version=0,session=null,wallet=null,busy=false,pending=null;

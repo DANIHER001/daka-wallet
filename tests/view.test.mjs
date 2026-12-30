@@ -39,7 +39,14 @@ test('integración de la vista simulada',async t=>{
     assert.equal(list.children.length,11);
     assert.equal(more.hidden,true);
   });
-  for(const key of ['null','empty','error','wait'])await t.test(key,async()=>{
+  await t.test('muestra el centavo oficial antes y después del abono',async()=>{
+    globalThis.scenario='rounded';
+    get('refresh').onclick();
+    await wait(()=>list.children.length===10);
+    assert.ok(list.children[0].textContent.includes('Deuda inicial $20.000,01'));
+    assert.ok(totals.textContent.includes('Te deben$10.000,01'));
+  });
+  for(const key of ['wrong','null','empty','error','wait'])await t.test(key,async()=>{
     globalThis.scenario=key;
     get('refresh').onclick();
     if(key==='wait'){
