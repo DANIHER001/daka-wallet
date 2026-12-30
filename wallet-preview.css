@@ -16,3 +16,13 @@ form{border-top:1px solid #385344;margin-top:22px;padding-top:16px}h2{font-size:
 #shared-totals strong {font-size:1.2rem}
 .debt-card {padding:18px 0;border-bottom:1px solid #405e49}
 .debt-card strong:last-child {display:block;margin-top:12px}
+
+#pair-form {overflow-wrap:anywhere}
+#pair-form p {min-height:0;font-size:.93rem}
+#pair-form p:empty {display:none}
+#pair-form input,#pair-form select {min-width:0;max-width:100%;font-size:1rem}
+#pair-day {appearance:none;min-height:46px}
+#pair-summary {display:block;padding:12px;margin-top:12px;background:#254334;border-radius:12px;font-weight:600}
+#pair-save {margin-top:18px;background:#b9e2ad;color:#112c1d;font-weight:700}
+#pair-status {color:#f3dcb4}
+#pair-mode:focus-visible {outline:2px solid #c5e0bd}
