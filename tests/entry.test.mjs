@@ -52,8 +52,17 @@ test('regresión de alta, edición y eliminación personal y ahorro vía RPC',as
   const calls=[];
   const db={auth,rpc(name,args){calls.push(name);assert.equal(args.p_request_id,id);return {data:id};}};
   for(const kind of ['income','expense'])await createEntry(db,w,id,base,kind);
-  for(const kind of ['update','delete'])await mutateEntry(db,w,{kind,id,entryId:id,values:base});
-  for(const rpc of ['daka_create_savings_v2','daka_savings_move_v2'])await writeSaving(db,w,{rpc,id,args:{}});
+  const account={userId:crypto.randomUUID(),spaceId:crypto.randomUUID()};
+  const common={...account,id};
+  db.auth={getUser:()=>({data:{user:{id:account.userId}}})};
+  db.from=()=>({select(){return this;},eq(){return this;},data:[{id,space_id:account.spaceId}]});
+  const values={title:'Cena',amount:40000.01,day:base.day,category:'Hogar'};
+  await mutateEntry(db,account,{...common,kind:'update',entryId:id,values},()=>true);
+  await mutateEntry(db,account,{...common,kind:'delete',entryId:id},()=>true);
+  await writeSaving(db,account,{...common,rpc:'daka_create_savings_v2',args:{
+    p_space_id:account.spaceId,p_name:'Reserva',p_icon:'🐷',p_goal:null,p_description:''}},()=>true);
+  await writeSaving(db,account,{...common,rpc:'daka_savings_move_v2',args:{
+    p_savings_id:id,p_type:'deposit',p_amount:0.01,p_note:''}},()=>true);
   assert.deepEqual(calls,['daka_create_personal_entry_v2','daka_create_personal_entry_v2',
     'daka_update_personal_entry_v2','daka_delete_personal_entry_v2','daka_create_savings_v2','daka_savings_move_v2']);
 });

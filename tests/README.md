@@ -47,3 +47,18 @@ Ese modo exige observar el fallo histórico. El simulador conserva únicamente l
 ficticios en sessionStorage para la recarga. Probar coma, punto y ambos órdenes, sin miles.
 Revisar en las capturas el selector, el identificador y el saldo pendiente, las etiquetas de alcancías
 y la fecha colombiana fuera de foco. Durante la edición se usa el calendario nativo del dispositivo.
+
+### 3.4.1-A · Laboratorio 14053
+
+Desde la raíz, ejecutar `node --test tests/*.test.mjs`. Los archivos recovery*.test.mjs
+cubren la interpretación de solicitudes guardadas en 14052, los contratos estrictos de
+edición, eliminación, creación de alcancía, aporte y retiro, y el controlador con DOM simulado.
+Con Chromium instalado, ejecutar `python tests/ui_recovery.py /tmp/daka-recovery`.
+Solo se usan identificadores sintéticos, referencias del navegador de prueba y RPC simuladas.
+Las lecturas de saldo e historial al iniciar sesión no cuentan como escrituras.
+
+Una referencia no verificable debe conservarse. Verificar que el reintento y las nuevas
+operaciones estén bloqueados y que no haya envíos automáticos. En una pérdida de respuesta,
+comparar los argumentos y UUID de ambos intentos. No borrar referencias de usuarios.
+Validar el formato y contexto local no autentica el contenido de localStorage. El servidor
+conserva la responsabilidad de autorizar y conciliar la operación.
