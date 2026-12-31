@@ -90,6 +90,6 @@ with sync_playwright() as pw:
                 if out:
                     page.screenshot(path=out/f'{case}-bloqueo-{width}.png')
             assert not errors,errors
-            print('OK',browser.version,width,case,'14050 reproducido' if old else '14051 verificado')
+            print('OK',browser.version,width,case,'14050 reproducido' if old else 'precisión verificada')
             page.close()
     browser.close()

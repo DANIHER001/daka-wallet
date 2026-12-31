@@ -113,6 +113,42 @@ with sync_playwright() as pw:
         field('save').click()
         expect(field('status')).to_contain_text('Saldo insuficiente')
         assert page.evaluate('sim.calls.length===4 && sim.rows.length===3')
+        # Lectura independiente tras la conciliación, sin cambiar saldos ni emitir RPC de escritura.
+        page.evaluate('''sim.savingRows=[
+          {id:'x',name:'Reserva',balance:'90071992547409.91',goal_amount:null},
+          {id:'y',name:'Meta',balance:'0.02',goal_amount:'0.04'}
+        ]''')
+        loc('#refresh').click()
+        expect(loc('#savings-total')).to_have_text('$90.071.992.547.409,93')
+        value=loc('.saving-card strong').first
+        expect(value).to_have_text('$90.071.992.547.409,91')
+        for size in ([360,320,390] if width==360 else [1366]):
+            page.set_viewport_size({'width':size,'height':height})
+            for zoom in ['100%','150%']:
+                page.evaluate('z=>document.documentElement.style.fontSize=z',zoom)
+                value.scroll_into_view_if_needed()
+                metrics=value.evaluate('''async e=>{
+                  await document.fonts.ready;
+                  const box=e.getBoundingClientRect(), range=document.createRange();
+                  range.selectNodeContents(e);
+                  const lines=Array.from(range.getClientRects());
+                  const card=e.closest('.saving-card').getBoundingClientRect();
+                  return {width:box.width,lines:lines.length,font:getComputedStyle(e).fontSize,
+                    rightMargin:card.right-Math.max(...lines.map(r=>r.right)),
+                    fits:lines.length>0 && box.left>=card.left && box.right<=card.right &&
+                      lines.every(r=>r.left>=box.left-0.5 && r.right<=box.right+0.5 &&
+                        r.top>=card.top && r.bottom<=card.bottom) && e.scrollWidth<=e.clientWidth+1};
+                }''')
+                print('Reserva',size,zoom,metrics,flush=True)
+                if out:
+                    loc('.saving-card').first.screenshot(path=out/f'reserva-{size}-{zoom[:-1]}.png')
+                assert metrics['fits'] and metrics['rightMargin']>0,metrics
+                if zoom=='100%':
+                    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+                    if size in (360,1366):
+                        assert metrics['lines']==1,metrics
+            page.evaluate("document.documentElement.style.fontSize=''")
+        assert page.evaluate('sim.calls.length===4 && sim.rows.length===3')
         assert not errors,errors
         print('OK',browser.version,width,height,'abono, sobreabono, liquidación, reintento, libre, saldo y conciliación')
         page.close()
